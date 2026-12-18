@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>My Music Hub</title>
+  <style>
+    :root { --bg: #000000; --card: #161618; --text: #ffffff; --sub: #8e8e93; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; }
+    body { background: var(--bg); color: var(--text); max-width: 900px; margin: auto; padding-bottom: 40px; }
+    
+    /* Home View */
+    .home-wrap { padding: 20px; }
+    h1 { font-size: 2rem; font-weight: 800; letter-spacing: -0.5px; margin-bottom: 16px; }
+    .artist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px; }
+    .artist-card { text-align: center; cursor: pointer; transition: transform 0.15s; }
+    .artist-card:active { transform: scale(0.96); }
+    .artist-card img { width: 100%; aspect-ratio: 1/1; border-radius: 50%; object-fit: cover; margin-bottom: 10px; background: var(--card); border: 1px solid #2c2c2e; }
+    .artist-card .name { font-weight: 600; font-size: 1rem; }
+
+    /* Apple Music Style Artist Hero */
+    .hero { position: relative; width: 100%; height: 380px; overflow: hidden; }
+    .hero-bg { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+    .hero-fade { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0,0,0,0.25) 0%, rgba(0,0,0,0) 40%, rgba(0,0,0,0.85) 80%, #000000 100%); }
+    .back-btn { position: absolute; top: 18px; left: 18px; background: rgba(30,30,32,0.7); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); color: white; border: none; padding: 8px 14px; border-radius: 20px; font-weight: 600; font-size: 0.9rem; cursor: pointer; z-index: 5; }
+    .hero-title-box { position: absolute; bottom: 16px; left: 20px; right: 20px; display: flex; flex-direction: column; align-items: flex-start; }
+    .artist-logo { max-height: 75px; max-width: 80%; object-fit: contain; filter: drop-shadow(0 4px 12px rgba(0,0,0,0.6)); }
+    .artist-fallback-title { font-size: 2.6rem; font-weight: 800; letter-spacing: -1px; text-shadow: 0 4px 16px rgba(0,0,0,0.8); }
+
+    /* Artist Releases Grid */
+    .section-title { font-size: 1.25rem; font-weight: 700; margin: 16px 20px 12px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 16px; padding: 0 20px; }
+    .card { background: var(--card); border-radius: 12px; overflow: hidden; cursor: pointer; transition: transform 0.15s; }
+    .card:active { transform: scale(0.97); }
+    .card img { width: 100%; aspect-ratio: 1/1; object-fit: cover; background: #2c2c2e; }
+    .info { padding: 10px 12px; }
+    .title { font-weight: 600; font-size: 0.92rem; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .badge { font-size: 0.75rem; color: var(--sub); }
+
+    /* Platform Picker Modal */
+    .modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(6px); align-items: flex-end; justify-content: center; z-index: 20; }
+    .modal-bg.open { display: flex; }
+    .modal { background: #1c1c1e; width: 100%; max-width: 480px; border-radius: 20px 20px 0 0; padding: 24px; display: flex; flex-direction: column; gap: 10px; }
+    @media(min-width: 600px) { .modal-bg { align-items: center; } .modal { border-radius: 20px; } }
+    .modal h2 { font-size: 1.2rem; }
+    .modal p { color: var(--sub); font-size: 0.9rem; margin-bottom: 6px; }
+    .btn { display: block; text-align: center; text-decoration: none; padding: 14px; border-radius: 12px; font-weight: 600; color: white; }
+    .spotify { background: #1DB954; }
+    .apple { background: #FA243C; }
+    .youtube { background: #FF0000; }
+    .other { background: #3a3a3c; }
+    .close { background: transparent; color: var(--sub); border: none; padding: 10px; font-size: 1rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+  <!-- HOME: ARTISTS LIST -->
+  <div id="homeView" class="home-wrap">
+    <h1>Library</h1>
+    <div class="artist-grid" id="artistGrid"></div>
+  </div>
+
+  <!-- ARTIST PROFILE VIEW -->
+  <div id="artistView" style="display:none;">
+    <div class="hero">
+      <button class="back-btn" onclick="showHome()">‹ Artists</button>
+      <img id="heroBanner" class="hero-bg" src="" alt="" />
+      <div class="hero-fade"></div>
+      <div class="hero-title-box" id="heroTitleBox"></div>
+    </div>
+    <div class="section-title">Albums & Videos</div>
+    <div class="grid" id="releaseGrid"></div>
+  </div>
+
+  <!-- PLATFORM MODAL -->
+  <div class="modal-bg" id="modalBg" onclick="closeModal(event)">
+    <div class="modal" onclick="event.stopPropagation()">
+      <h2 id="mTitle">Title</h2>
+      <p id="mArtist">Artist</p>
+      <div id="mLinks" style="display:flex; flex-direction:column; gap:10px;"></div>
+      <button class="close" onclick="document.getElementById('modalBg').classList.remove('open')">Cancel</button>
+    </div>
+  </div>
+
+  <script>
+    // ADD YOUR ARTISTS, LOGOS, AND RELEASES HERE:
+    const artists = [
+      {
+        name: "Ariana Grande",
+        // Wide photo for the top banner:
+        banner: "https://preview.redd.it/some-alternate-images-from-the-petal-teaser-v0-dmb6o9sjm6yg1.png?width=640&crop=smart&auto=webp&s=154ed7c2ff6317c4277b3dc8cf01a41245ffd1c1",
+        // Transparent PNG logo (leave "" to use big bold text instead):
+        logo: "file:///Users/victor/Downloads/avmmT7ZPD85KzMU1797631834_1797631867.png",
+        items: [
+          {
+            title: "Random Access Memories",
+            type: "Album",
+            cover: "https://wikimedia.org",
+            links: {
+              apple: "https://apple.com",
+              spotify: "https://spotify.com",
+              youtube: "https://youtube.com"
+            }
+          },
+          {
+            title: "Get Lucky (Official Video)",
+            type: "Music Video",
+            cover: "https://wikimedia.org",
+            links: {
+              youtube: "https://youtube.com",
+              apple: "https://apple.com"
+            }
+          }
+        ]
+      }
+    ];
+
+    let currentArtist = null;
+
+    function renderHome() {
+      const grid = document.getElementById('artistGrid');
+      grid.innerHTML = artists.map((a, i) => `
+        <div class="artist-card" onclick="openArtist(${i})">
+          <img src="${a.banner}" alt="${a.name}" />
+          <div class="name">${a.name}</div>
+        </div>
+      `).join('');
+    }
+
+    function openArtist(index) {
+      currentArtist = artists[index];
+      document.getElementById('homeView').style.display = 'none';
+      document.getElementById('artistView').style.display = 'block';
+      window.scrollTo(0, 0);
+
+      document.getElementById('heroBanner').src = currentArtist.banner;
+      const titleBox = document.getElementById('heroTitleBox');
+      
+      // Uses the cool transparent logo image if provided, otherwise bold Apple-style text
+      if (currentArtist.logo) {
+        titleBox.innerHTML = `<img class="artist-logo" src="${currentArtist.logo}" alt="${currentArtist.name}" />`;
+      } else {
+        titleBox.innerHTML = `<div class="artist-fallback-title">${currentArtist.name}</div>`;
+      }
+
+      const rGrid = document.getElementById('releaseGrid');
+      rGrid.innerHTML = currentArtist.items.map((item, idx) => `
+        <div class="card" onclick="openPicker(${idx})">
+          <img src="${item.cover}" alt="${item.title}" />
+          <div class="info">
+            <div class="title">${item.title}</div>
+            <div class="badge">${item.type}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function showHome() {
+      document.getElementById('artistView').style.display = 'none';
+      document.getElementById('homeView').style.display = 'block';
+    }
+
+    function openPicker(itemIndex) {
+      const item = currentArtist.items[itemIndex];
+      document.getElementById('mTitle').textContent = item.title;
+      document.getElementById('mArtist').textContent = currentArtist.name;
+      const box = document.getElementById('mLinks');
+      box.innerHTML = '';
+
+      if (item.links.apple) box.innerHTML += `<a class="btn apple" href="${item.links.apple}" target="_blank">Open in Apple Music</a>`;
+      if (item.links.spotify) box.innerHTML += `<a class="btn spotify" href="${item.links.spotify}" target="_blank">Open in Spotify</a>`;
+      if (item.links.youtube) box.innerHTML += `<a class="btn youtube" href="${item.links.youtube}" target="_blank">Watch on YouTube</a>`;
+      if (item.links.other) box.innerHTML += `<a class="btn other" href="${item.links.other}" target="_blank">Open Link</a>`;
+
+      document.getElementById('modalBg').classList.add('open');
+    }
+
+    function closeModal(e) {
+      if (e.target.id === 'modalBg') document.getElementById('modalBg').classList.remove('open');
+    }
+
+    renderHome();
+  </script>
+</body>
+</html>
